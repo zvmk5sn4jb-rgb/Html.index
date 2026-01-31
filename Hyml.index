@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>حاسبة خصم المتبقي</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 18px; background:#f7f7f7; }
+    .card { background:#fff; border-radius:12px; padding:16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); max-width: 820px; margin:auto; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display:block; font-size: 13px; color:#333; margin-bottom:6px; }
+    input, select { width:100%; padding:10px; border:1px solid #ddd; border-radius:10px; font-size: 14px; }
+    .btns { display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap:10px; margin-top:10px; }
+    button { width:100%; padding:12px; border:0; border-radius:10px; background:#1f6feb; color:#fff; font-size:14px; cursor:pointer; }
+    button.secondary { background:#3b4252; }
+    button.ghost { background:#e5e7eb; color:#111827; }
+    button.danger { background:#b42318; }
+    button:active { transform: translateY(1px); }
+    .out { margin-top:12px; background:#0b1220; color:#e6edf3; border-radius:12px; padding:12px; }
+    .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .k { color:#9db2ce; font-size: 12px; }
+    .v { font-size: 16px; font-weight: 600; }
+    .note { margin-top:10px; font-size: 12px; color:#444; line-height:1.5; }
+    .warn { margin-top:10px; font-size: 12px; color:#7a2e00; background:#fff2d9; border:1px solid #ffd28a; padding:10px; border-radius:10px; }
+    .ok { margin-top:10px; font-size: 12px; color:#0f5132; background:#d1e7dd; border:1px solid #a3cfbb; padding:10px; border-radius:10px; display:none; }
+    .tiny { font-size:12px; color:#555; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>حاسبة خصم المتبقي (Public) — بدون بيانات شخصية</h1>
+
+    <div class="row">
+      <div>
+        <label>سياسة العد</label>
+        <select id="countPolicy">
+          <option value="inclusive">شامل (اليوم الأول + يوم الحضور)</option>
+          <option value="exclusive">غير شامل (بدون +1)</option>
+        </select>
+        <div class="tiny">الافتراضي: شامل. إذا غيّرت السياسة سيتم حفظها على جهازك فقط.</div>
+      </div>
+      <div>
+        <label>اسم الدواء (اختياري)</label>
+        <input id="drugName" type="text" placeholder="مثال: Rivotril / Vyvanse" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px;">
+      <div>
+        <label>تاريخ الصرف السابق</label>
+        <input id="prevDate" type="date" />
+      </div>
+      <div>
+        <label>تاريخ الحضور/اليوم</label>
+        <input id="visitDate" type="date" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px;">
+      <div>
+        <label>كمية الصرف السابق (عدد الحبات/الكبسولات)</label>
+        <input id="prevQty" type="number" min="0" step="1" placeholder="مثال: 90" />
+      </div>
+      <div>
+        <label>الجرعة اليومية السابقة (حبات/يوم)</label>
+        <input id="dailyDose" type="number" min="0" step="0.01" placeholder="مثال: 3" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px;">
+      <div>
+        <label>كمية الوصفة الجديدة (عدد الحبات/الكبسولات)</label>
+        <input id="newQty" type="number" min="0" step="1" placeholder="مثال: 90" />
+      </div>
+      <div>
+        <label>الجرعة الجديدة (للتوثيق فقط - اختياري)</label>
+        <input id="newDose" type="text" placeholder="مثال: 20mg مرتين يومياً" />
+      </div>
+    </div>
+
+    <div class="btns">
+      <button onclick="calc()">احسب</button>
+      <button class="secondary" onclick="copyResult()">نسخ النتيجة</button>
+      <button class="ghost" onclick="fillExample()">مثال جاهز</button>
+      <button class="danger" onclick="clearAll()">مسح</button>
+    </div>
+
+    <div id="warnings" class="warn" style="display:none;"></div>
+    <div id="ok" class="ok"></div>
+
+    <div class="out" id="out" style="display:none;">
+      <div class="grid">
+        <div><div class="k">الأيام المستهلكة</div><div class="v" id="days"></div></div>
+        <div><div class="k">المستهلك المتوقع</div><div class="v" id="used"></div></div>
+        <div><div class="k">المتبقي عند المريض اليوم</div><div class="v" id="remaining"></div></div>
+        <div><div class="k">الخصم من الجديدة</div><div class="v" id="deduct"></div></div>
+        <div><div class="k">الكمية التي تُصرف اليوم</div><div class="v" id="dispense"></div></div>
+        <div><div class="k">ملخص مختصر</div><div class="v" id="summary"></div></div>
+      </div>
+    </div>
+
+    <div class="note">
+      ملاحظة: يتم حساب فرق الأيام باستخدام UTC لتفادي مشاكل التوقيت في المتصفح. [web:171]
+      <br>
+      سياسة العد “شامل” تعني: الأيام = (تاريخ الحضور − تاريخ الصرف) + 1. [web:9]
+    </div>
+  </div>
+
+<script>
+  // Local storage key [web:177]
+  const KEY = "rx_remaining_calc_v1";
+
+  function getEl(id){ return document.getElementById(id); }
+  function clamp0(x){ return x < 0 ? 0 : x; }
+
+  // Use UTC to avoid timezone issues in date subtraction. [web:171]
+  function diffDaysUTC(startISO, endISO){
+    const [sy, sm, sd] = startISO.split('-').map(Number);
+    const [ey, em, ed] = endISO.split('-').map(Number);
+    const start = Date.UTC(sy, sm-1, sd);
+    const end   = Date.UTC(ey, em-1, ed);
+    return Math.floor((end - start) / 86400000);
+  }
+
+  function calcDays(startISO, endISO, policy){
+    const d = diffDaysUTC(startISO, endISO);
+    return policy === "inclusive" ? (d + 1) : d;
+  }
+
+  function readState(){
+    return {
+      countPolicy: getEl("countPolicy").value,
+      drugName: getEl("drugName").value.trim(),
+      prevDate: getEl("prevDate").value,
+      visitDate: getEl("visitDate").value,
+      prevQty: getEl("prevQty").value,
+      dailyDose: getEl("dailyDose").value,
+      newQty: getEl("newQty").value,
+      newDose: getEl("newDose").value.trim()
+    };
+  }
+
+  function writeState(s){
+    getEl("countPolicy").value = s.countPolicy ?? "inclusive";
+    getEl("drugName").value = s.drugName ?? "";
+    getEl("prevDate").value = s.prevDate ?? "";
+    getEl("visitDate").value = s.visitDate ?? "";
+    getEl("prevQty").value = s.prevQty ?? "";
+    getEl("dailyDose").value = s.dailyDose ?? "";
+    getEl("newQty").value = s.newQty ?? "";
+    getEl("newDose").value = s.newDose ?? "";
+  }
+
+  function saveState(){
+    localStorage.setItem(KEY, JSON.stringify(readState())); // [web:177]
+  }
+
+  function loadState(){
+    const raw = localStorage.getItem(KEY); // [web:177]
+    if(!raw) return;
+    try { writeState(JSON.parse(raw)); } catch {}
+  }
+
+  function showOk(msg){
+    const ok = getEl("ok");
+    ok.style.display = "block";
+    ok.textContent = msg;
+    setTimeout(() => { ok.style.display = "none"; }, 2000);
+  }
+
+  function setWarnings(arr){
+    const warnBox = getEl("warnings");
+    warnBox.style.display = arr.length ? "block" : "none";
+    warnBox.innerHTML = arr.map(w => `- ${w}`).join("<br>");
+  }
+
+  let lastResultText = "";
+
+  function calc(){
+    saveState();
+
+    const s = readState();
+    const prevQty = Number(s.prevQty);
+    const dailyDose = Number(s.dailyDose);
+    const newQty = Number(s.newQty);
+
+    const warnings = [];
+    if(!s.prevDate || !s.visitDate) warnings.push("فضلاً أدخل تاريخ الصرف السابق وتاريخ الحضور.");
+    if(!(prevQty >= 0)) warnings.push("فضلاً أدخل كمية الصرف السابق بشكل صحيح.");
+    if(!(dailyDose > 0)) warnings.push("فضلاً أدخل الجرعة اليومية السابقة (أكبر من 0).");
+    if(!(newQty >= 0)) warnings.push("فضلاً أدخل كمية الوصفة الجديدة بشكل صحيح.");
+    if(s.prevDate && s.visitDate && s.visitDate < s.prevDate) warnings.push("تاريخ الحضور لا يمكن أن يكون قبل تاريخ الصرف السابق.");
+
+    setWarnings(warnings);
+    if(warnings.length){
+      getEl("out").style.display = "none";
+      lastResultText = "";
+      return;
+    }
+
+    const days = calcDays(s.prevDate, s.visitDate, s.countPolicy);
+    const used = days * dailyDose;
+
+    const remaining = clamp0(prevQty - used);
+    const deduct = remaining;
+    const dispense = clamp0(newQty - deduct);
+
+    getEl("days").textContent = `${days} يوم`;
+    getEl("used").textContent = `${used.toFixed(2)} حبة`;
+    getEl("remaining").textContent = `${remaining.toFixed(2)} حبة`;
+    getEl("deduct").textContent = `${deduct.toFixed(2)} حبة`;
+    getEl("dispense").textContent = `${dispense.toFixed(2)} حبة`;
+
+    const drugPart = s.drugName ? `الدواء: ${s.drugName} | ` : "";
+    const dosePart = s.newDose ? ` | الجرعة الجديدة: ${s.newDose}` : "";
+    const policyTxt = (s.countPolicy === "inclusive") ? "شامل" : "غير شامل";
+    const summary = `${drugPart}صرف اليوم: ${dispense.toFixed(0)} | الخصم: ${deduct.toFixed(0)} | المتبقي: ${remaining.toFixed(0)} | سياسة العد: ${policyTxt}${dosePart}`;
+    getEl("summary").textContent = summary;
+
+    lastResultText =
+`حاسبة خصم المتبقي
+${s.drugName ? "الدواء: " + s.drugName + "\n" : ""}سياسة العد: ${policyTxt}
+تاريخ الصرف السابق: ${s.prevDate}
+تاريخ الحضور: ${s.visitDate}
+كمية الصرف السابق: ${prevQty}
+الجرعة اليومية السابقة: ${dailyDose}
+الكمية المتبقية اليوم: ${remaining.toFixed(0)}
+الخصم من الجديدة: ${deduct.toFixed(0)}
+كمية الوصفة الجديدة: ${newQty}
+الكمية المصروفة اليوم: ${dispense.toFixed(0)}
+${s.newDose ? "الجرعة الجديدة: " + s.newDose : ""}`;
+
+    getEl("out").style.display = "block";
+  }
+
+  async function copyResult(){
+    if(!lastResultText){
+      showOk("احسب أولاً ثم انسخ.");
+      return;
+    }
+    try{
+      await navigator.clipboard.writeText(lastResultText);
+      showOk("تم نسخ النتيجة.");
+    } catch {
+      showOk("تعذر النسخ من المتصفح.");
+    }
+  }
+
+  function fillExample(){
+    // مثال قريب من سيناريوهاتكم السابقة
+    writeState({
+      countPolicy: "inclusive",
+      drugName: "مثال",
+      prevDate: "2026-01-12",
+      visitDate: "2026-01-27",
+      prevQty: "90",
+      dailyDose: "3",
+      newQty: "90",
+      newDose: "20mg × 3 يومياً"
+    });
+    saveState();
+    calc();
+  }
+
+  function clearAll(){
+    localStorage.removeItem(KEY); // [web:177]
+    writeState({ countPolicy: "inclusive" });
+    setWarnings([]);
+    getEl("out").style.display = "none";
+    lastResultText = "";
+    showOk("تم المسح.");
+  }
+
+  // Autosave on change
+  ["countPolicy","drugName","prevDate","visitDate","prevQty","dailyDose","newQty","newDose"].forEach(id=>{
+    getEl(id).addEventListener("input", saveState);
+    getEl(id).addEventListener("change", saveState);
+  });
+
+  loadState();
+</script>
+</body>
+</html>
